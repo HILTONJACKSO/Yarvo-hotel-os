@@ -426,17 +426,57 @@ export class AnalyticsService {
     const getFbRevenueForPeriod = async (startDate: Date, endDate?: Date) => {
       const dateFilter: any = { gte: startDate };
       if (endDate) dateFilter.lte = endDate;
-      const result = await this.prisma.posOrder.aggregate({
-        _sum: { totalAmount: true },
+      const orders = await this.prisma.posOrder.findMany({
         where: {
           ...propCondition,
           OR: [
             { status: 'PAID', updatedAt: dateFilter },
-            { status: 'BILLED_TO_ROOM', updatedAt: dateFilter }
-          ]
-        }
+            { status: 'BILLED_TO_ROOM', updatedAt: dateFilter },
+          ],
+        },
+        include: {
+          items: {
+            include: {
+              menuItem: {
+                include: {
+                  category: true,
+                  recipes: { include: { inventoryItem: true } },
+                },
+              },
+              returnRequest: true,
+            },
+          },
+        },
       });
-      return result._sum.totalAmount ? Number(result._sum.totalAmount) : 0;
+
+      let fbTotal = 0;
+      for (const order of orders) {
+        const activeItems = (order.items || []).filter((item) => {
+          if (['CANCELLED', 'RETURNED', 'RETURN_REQUESTED'].includes(item.status)) return false;
+          if (item.returnRequest && item.returnRequest.status !== 'REJECTED') return false;
+          return true;
+        });
+        if (activeItems.length === 0) continue;
+
+        const fbItems = activeItems.filter((item) => !this.isBoutiqueMenuItem(item.menuItem));
+        if (fbItems.length === 0) continue;
+
+        const orderGross = activeItems.reduce(
+          (sum, it) => sum + Number(it.menuItem?.price || 0) * (it.quantity || 1),
+          0,
+        );
+        if (orderGross <= 0) continue;
+
+        const fbGross = fbItems.reduce(
+          (sum, it) => sum + Number(it.menuItem?.price || 0) * (it.quantity || 1),
+          0,
+        );
+        const orderDiscount = Number(order.discountAmount || 0);
+        const allocatedDiscount = Math.min(fbGross, orderDiscount * (fbGross / orderGross));
+        const fbNet = Math.max(0, fbGross - allocatedDiscount);
+        fbTotal += fbNet;
+      }
+      return Number(fbTotal.toFixed(2));
     };
 
     const getFbDeductionsForPeriod = async (startDate: Date, endDate?: Date) => {
@@ -497,20 +537,56 @@ export class AnalyticsService {
           { status: 'BILLED_TO_ROOM', updatedAt: { gte: startOfPeriod, lte: endOfPeriod } }
         ]
       },
-      select: { totalAmount: true, updatedAt: true },
+      include: {
+        items: {
+          include: {
+            menuItem: {
+              include: {
+                category: true,
+                recipes: { include: { inventoryItem: true } },
+              },
+            },
+            returnRequest: true,
+          },
+        },
+      },
     });
 
     const dailyRevenue: Record<string, number> = {};
-    let days = 7; if (start && end) days = Math.ceil((endOfPeriod.getTime() - startOfPeriod.getTime()) / (1000 * 3600 * 24)); for (let i = 0; i < days; i++) {
+    let days = 7; if (start && end) days = Math.max(1, Math.ceil((endOfPeriod.getTime() - startOfPeriod.getTime()) / (1000 * 3600 * 24))); for (let i = 0; i < days; i++) {
       const d = new Date(startOfPeriod.getTime() + i * 24 * 60 * 60 * 1000);
       const dateStr = d.toISOString().split('T')[0];
       dailyRevenue[dateStr] = 0;
     }
 
-    orders.forEach((o) => {
-      const dateStr = o.updatedAt.toISOString().split('T')[0];
+    orders.forEach((order) => {
+      const activeItems = (order.items || []).filter((item) => {
+        if (['CANCELLED', 'RETURNED', 'RETURN_REQUESTED'].includes(item.status)) return false;
+        if (item.returnRequest && item.returnRequest.status !== 'REJECTED') return false;
+        return true;
+      });
+      if (activeItems.length === 0) return;
+
+      const fbItems = activeItems.filter((item) => !this.isBoutiqueMenuItem(item.menuItem));
+      if (fbItems.length === 0) return;
+
+      const orderGross = activeItems.reduce(
+        (sum, it) => sum + Number(it.menuItem?.price || 0) * (it.quantity || 1),
+        0,
+      );
+      if (orderGross <= 0) return;
+
+      const fbGross = fbItems.reduce(
+        (sum, it) => sum + Number(it.menuItem?.price || 0) * (it.quantity || 1),
+        0,
+      );
+      const orderDiscount = Number(order.discountAmount || 0);
+      const allocatedDiscount = Math.min(fbGross, orderDiscount * (fbGross / orderGross));
+      const fbNet = Math.max(0, fbGross - allocatedDiscount);
+
+      const dateStr = order.updatedAt.toISOString().split('T')[0];
       if (dailyRevenue[dateStr] !== undefined) {
-        dailyRevenue[dateStr] += o.totalAmount.toNumber();
+        dailyRevenue[dateStr] = Number((dailyRevenue[dateStr] + fbNet).toFixed(2));
       }
     });
 
@@ -542,7 +618,11 @@ export class AnalyticsService {
     });
 
     const itemsWithDetails = await Promise.all(topItems.map(async (ti) => {
-      const menu = await this.prisma.posMenuItem.findUnique({ where: { id: ti.menuItemId }});
+      const menu = await this.prisma.posMenuItem.findUnique({
+        where: { id: ti.menuItemId },
+        include: { category: true, recipes: { include: { inventoryItem: true } } },
+      });
+      if (menu && this.isBoutiqueMenuItem(menu)) return null;
       return {
         id: ti.menuItemId,
         name: menu?.name || 'Unknown',
@@ -551,7 +631,7 @@ export class AnalyticsService {
       };
     }));
 
-    return itemsWithDetails;
+    return itemsWithDetails.filter(Boolean);
   }
 
   // --- Boutique Analytics ---

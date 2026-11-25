@@ -420,7 +420,7 @@ export class InventoryService {
     });
     const userMap = new Map(users.map(u => [u.id, u]));
 
-    return logs.map(log => {
+    const auditMovements = logs.map(log => {
       const oldVal: any = log.oldValues || {};
       const newVal: any = log.newValues || {};
       const user = log.userId ? userMap.get(log.userId) : null;
@@ -464,5 +464,90 @@ export class InventoryService {
         createdAt: log.createdAt,
       };
     });
+
+    // Also include POS order item stock deductions so Current Stock Out reflects all POS sales
+    const posWhere: any = {
+      status: { notIn: ['CANCELLED', 'RETURNED', 'RETURN_REQUESTED'] },
+      order: {
+        status: { not: 'CANCELLED' },
+        ...(propertyId ? { OR: [{ propertyId }, { propertyId: null }] } : {}),
+      },
+      menuItem: {
+        recipes: { some: {} },
+      },
+    };
+    if (where.createdAt) {
+      posWhere.createdAt = where.createdAt;
+    }
+
+    const posOrderItems = await this.prisma.posOrderItem.findMany({
+      where: posWhere,
+      include: {
+        returnRequest: true,
+        order: {
+          include: {
+            user: { select: { firstName: true, lastName: true } },
+            table: true,
+          },
+        },
+        menuItem: {
+          include: {
+            recipes: {
+              include: {
+                inventoryItem: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 1000,
+    });
+
+    const posMovements: any[] = [];
+    for (const oi of posOrderItems) {
+      if (oi.returnRequest && oi.returnRequest.status !== 'REJECTED') continue;
+      const recipes = oi.menuItem?.recipes || [];
+      for (const r of recipes) {
+        const inv = r.inventoryItem;
+        if (!inv) continue;
+        const deductAmt = Number(oi.quantity || 1) * Number(r.quantity || 1);
+        if (deductAmt <= 0) continue;
+        const mType = (oi.menuItem?.type || '').toUpperCase();
+        const deptLoc =
+          mType === 'DRINK' || mType === 'BAR'
+            ? 'BAR'
+            : mType === 'BOUTIQUE' || mType === 'MERCHANDISE'
+              ? 'BOUTIQUE'
+              : mType === 'FOOD'
+                ? 'KITCHEN'
+                : 'MAIN';
+        const staffName = oi.order?.user
+          ? `${oi.order.user.firstName || ''} ${oi.order.user.lastName || ''}`.trim() || 'POS Staff'
+          : 'POS Staff';
+        const curStock = Number(inv.stockLevel || 0);
+        posMovements.push({
+          id: `pos-${oi.id}-${r.id}`,
+          itemId: inv.id,
+          itemName: inv.name,
+          category: inv.category || 'GENERAL',
+          unit: inv.unit || 'units',
+          action: 'POS_SALE',
+          type: 'STOCK_OUT',
+          amount: deductAmt,
+          previousStock: curStock + deductAmt,
+          newStock: curStock,
+          costPerUnit: Number(inv.costPerUnit || 0),
+          location: deptLoc,
+          reason: `POS Sale (#${oi.orderId.substring(0, 6).toUpperCase()}${oi.order?.table?.number ? ' • Table ' + oi.order.table.number : ''})`,
+          staffName,
+          createdAt: oi.createdAt,
+        });
+      }
+    }
+
+    return [...auditMovements, ...posMovements].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
   }
 }

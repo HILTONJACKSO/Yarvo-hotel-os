@@ -55,11 +55,9 @@ export default function InventoryPage() {
   // Stock In / Out movements tracking
   const [activeInvTab, setActiveInvTab] = useState<'CATALOG' | 'MOVEMENTS'>('CATALOG');
   const [movements, setMovements] = useState<any[]>([]);
-  const [movStartDate, setMovStartDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 7);
-    return d.toISOString().split('T')[0];
-  });
+  const [movStartDate, setMovStartDate] = useState(
+    () => new Date().toISOString().split('T')[0],
+  );
   const [movEndDate, setMovEndDate] = useState(new Date().toISOString().split('T')[0]);
 
   const fetchMovements = async (sDate = movStartDate, eDate = movEndDate) => {

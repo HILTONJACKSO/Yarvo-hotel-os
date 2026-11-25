@@ -187,12 +187,16 @@ export class NightAuditService {
     const folioActivityItems = await this.prisma.folioLineItem.findMany({
       where: {
         type: 'CHARGE',
-        category: { in: ['TOUR', 'ACTIVITY', 'PACKAGE'] },
+        category: { in: ['TOUR', 'ACTIVITY', 'PACKAGE', 'EVENT'] },
         createdAt: { gte: startOfDay, lte: endOfDay },
       },
     });
     for (const fa of folioActivityItems) {
       const amt = Math.abs(Number(fa.amount || 0));
+      if ((fa.category || '').toUpperCase() === 'EVENT') {
+        eventsRevenue += amt;
+        continue;
+      }
       const key = `${fa.referenceCode || ''}:${amt.toFixed(2)}`;
       if (fa.referenceCode && seenActivityRefs.has(key)) continue;
       activitiesRevenue += amt;
@@ -382,7 +386,7 @@ export class NightAuditService {
       },
     });
 
-    const enriched = await Promise.all(
+    const enriched: any[] = await Promise.all(
       audits.map(async (a) => {
         const liveBreakdown = await this.calculateDailyBreakdown(a.auditDate);
         return {
@@ -400,6 +404,38 @@ export class NightAuditService {
         };
       }),
     );
+
+    const now = new Date();
+    const todayUtcStr = now.toISOString().split('T')[0];
+    const hasTodayAudit = enriched.some(
+      (a) => new Date(a.auditDate).toISOString().split('T')[0] === todayUtcStr,
+    );
+    const includeTodayPreview =
+      !hasTodayAudit &&
+      (!start || !end || (todayUtcStr >= start.split('T')[0] && todayUtcStr <= end.split('T')[0]));
+
+    if (includeTodayPreview) {
+      const todayDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+      const todayBreakdown = await this.calculateDailyBreakdown(todayDate);
+      enriched.unshift({
+        id: 'live-today-preview',
+        auditDate: todayDate,
+        status: 'LIVE (TODAY)',
+        completedAt: null,
+        totalRoomRevenue: todayBreakdown.roomRevenue,
+        totalFbRevenue: todayBreakdown.fbRevenue,
+        totalBoutiqueRevenue: todayBreakdown.boutiqueRevenue,
+        totalEntryTicketRevenue: todayBreakdown.entryTicketRevenue,
+        totalPoolTicketRevenue: todayBreakdown.poolTicketRevenue,
+        totalTicketRevenue: todayBreakdown.totalTicketRevenue,
+        totalEventsRevenue: todayBreakdown.eventsRevenue,
+        totalActivitiesRevenue: todayBreakdown.activitiesRevenue,
+        totalDiscounts: todayBreakdown.totalDiscounts,
+        totalPayments: todayBreakdown.totalPayments,
+        breakdown: todayBreakdown,
+        user: { firstName: 'Live', lastName: 'Calculation' },
+      });
+    }
 
     return enriched;
   }

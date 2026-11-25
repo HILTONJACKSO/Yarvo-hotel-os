@@ -73,13 +73,13 @@ export class PosController {
   }
 
   @Get('stats/kitchen')
-  getKitchenStats(@Req() req: any) {
-    return this.posService.getDailyDepartmentStats('FOOD', req.user?.propertyId);
+  getKitchenStats(@Req() req: any, @Query('start') start?: string, @Query('end') end?: string) {
+    return this.posService.getDailyDepartmentStats('FOOD', req.user?.propertyId, start, end);
   }
 
   @Get('stats/bar')
-  getBarStats(@Req() req: any) {
-    return this.posService.getDailyDepartmentStats('DRINK', req.user?.propertyId);
+  getBarStats(@Req() req: any, @Query('start') start?: string, @Query('end') end?: string) {
+    return this.posService.getDailyDepartmentStats('DRINK', req.user?.propertyId, start, end);
   }
 
   @Get('stats/waitstaff')

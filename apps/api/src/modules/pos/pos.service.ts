@@ -200,34 +200,71 @@ export class PosService {
   }
 
   // ─── ORDERS ─────────────────────────────────────────────────────────────
-  async getDailyDepartmentStats(type: 'FOOD' | 'DRINK', propertyId?: string) {
+  async getDailyDepartmentStats(type: 'FOOD' | 'DRINK', propertyId?: string, start?: string, end?: string) {
     const now = new Date();
     const localMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
     const utcMidnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
-    const startOfDay = new Date(Math.min(localMidnight.getTime(), utcMidnight.getTime()));
+    let startOfPeriod = new Date(Math.min(localMidnight.getTime(), utcMidnight.getTime()));
+    let endOfPeriod: Date | undefined;
+
+    if (start && end) {
+      const s = new Date(`${start.split('T')[0]}T00:00:00.000Z`);
+      const e = new Date(`${end.split('T')[0]}T23:59:59.999Z`);
+      if (!isNaN(s.getTime())) startOfPeriod = s;
+      if (!isNaN(e.getTime())) endOfPeriod = e;
+    }
 
     const orders = await this.prisma.posOrder.findMany({
       where: {
-        createdAt: { gte: startOfDay },
+        createdAt: {
+          gte: startOfPeriod,
+          ...(endOfPeriod ? { lte: endOfPeriod } : {}),
+        },
         status: { not: 'CANCELLED' },
         ...(propertyId ? { OR: [{ propertyId }, { propertyId: null }] } : {}),
       },
       include: {
+        table: true,
+        guest: true,
+        user: { select: { firstName: true, lastName: true } },
+        folio: { include: { reservation: { include: { room: true, guest: true } } } },
         items: {
           include: {
-            menuItem: true,
-            returnRequest: true
-          }
-        }
-      }
+            menuItem: { include: { category: true } },
+            returnRequest: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
     });
 
     let totalOrders = 0;
     let totalRevenue = 0;
+    const itemMap = new Map<
+      string,
+      { id: string; name: string; categoryName: string; unitPrice: number; quantity: number; revenue: number }
+    >();
+    const departmentOrders: Array<{
+      id: string;
+      orderStatus: string;
+      createdAt: Date;
+      destinationLabel: string;
+      serverName: string;
+      deptRevenue: number;
+      items: Array<{
+        id: string;
+        name: string;
+        categoryName: string;
+        quantity: number;
+        unitPrice: number;
+        lineTotal: number;
+        status: string;
+        notes: string | null;
+      }>;
+    }> = [];
 
     for (const order of orders) {
-      // 1. Filter out all cancelled, returned, or return-requested items
-      const activeItems = (order.items || []).filter(item => {
+      const activeItems = (order.items || []).filter((item) => {
         if (['CANCELLED', 'RETURNED', 'RETURN_REQUESTED'].includes(item.status)) return false;
         if (item.returnRequest && item.returnRequest.status !== 'REJECTED') return false;
         return true;
@@ -235,31 +272,97 @@ export class PosService {
 
       if (activeItems.length === 0) continue;
 
-      // 2. Order gross across all active items
-      const orderGross = activeItems.reduce((sum, item) => sum + (Number(item.menuItem?.price || 0) * item.quantity), 0);
+      const orderGross = activeItems.reduce(
+        (sum, item) => sum + Number(item.menuItem?.price || 0) * item.quantity,
+        0,
+      );
       if (orderGross <= 0) continue;
 
-      // 3. Department active items
-      const deptItems = activeItems.filter(item => {
-        const itemType = item.menuItem?.type;
-        return type === 'FOOD' ? itemType === 'FOOD' : (itemType === 'DRINK' || itemType === 'BAR');
+      const deptItems = activeItems.filter((item) => {
+        const itemType = (item.menuItem?.type || '').toUpperCase();
+        return type === 'FOOD' ? itemType === 'FOOD' : itemType === 'DRINK' || itemType === 'BAR';
       });
 
       if (deptItems.length === 0) continue;
 
-      const deptGross = deptItems.reduce((sum, item) => sum + (Number(item.menuItem?.price || 0) * item.quantity), 0);
+      const deptGross = deptItems.reduce(
+        (sum, item) => sum + Number(item.menuItem?.price || 0) * item.quantity,
+        0,
+      );
       const deptCount = deptItems.reduce((sum, item) => sum + item.quantity, 0);
 
-      // 4. Proportional discount deduction (so discounts never increase department revenue)
       const orderDiscount = Number(order.discountAmount || 0);
       const allocatedDiscount = Math.min(deptGross, orderDiscount * (deptGross / orderGross));
       const deptNet = Math.max(0, deptGross - allocatedDiscount);
 
       totalOrders += deptCount;
       totalRevenue += deptNet;
+
+      const discountRatio = deptGross > 0 ? deptNet / deptGross : 1;
+
+      for (const di of deptItems) {
+        const mId = di.menuItemId;
+        const unitPrice = Number(di.menuItem?.price || 0);
+        const qty = Number(di.quantity || 1);
+        const lineNet = unitPrice * qty * discountRatio;
+        const existing = itemMap.get(mId);
+        if (existing) {
+          existing.quantity += qty;
+          existing.revenue += lineNet;
+        } else {
+          itemMap.set(mId, {
+            id: mId,
+            name: di.menuItem?.name || 'Unknown Item',
+            categoryName: (di.menuItem as any)?.category?.name || (type === 'FOOD' ? 'Food' : 'Drinks'),
+            unitPrice,
+            quantity: qty,
+            revenue: lineNet,
+          });
+        }
+      }
+
+      const destinationLabel = order.folio?.reservation?.room
+        ? `Room ${order.folio.reservation.room.number}`
+        : order.table?.number
+          ? `Table ${order.table.number}`
+          : order.guest
+            ? `${order.guest.firstName} ${order.guest.lastName}`
+            : 'Walk-in';
+      const serverName = order.user
+        ? `${order.user.firstName || ''} ${order.user.lastName || ''}`.trim() || 'Staff'
+        : 'Staff';
+
+      departmentOrders.push({
+        id: order.id,
+        orderStatus: order.status,
+        createdAt: order.createdAt,
+        destinationLabel,
+        serverName,
+        deptRevenue: Number(deptNet.toFixed(2)),
+        items: deptItems.map((di) => ({
+          id: di.id,
+          name: di.menuItem?.name || 'Item',
+          categoryName: (di.menuItem as any)?.category?.name || (type === 'FOOD' ? 'Food' : 'Drinks'),
+          quantity: di.quantity,
+          unitPrice: Number(di.menuItem?.price || 0),
+          lineTotal: Number((Number(di.menuItem?.price || 0) * di.quantity).toFixed(2)),
+          status: di.status,
+          notes: di.notes || null,
+        })),
+      });
     }
 
-    return { totalOrders, totalRevenue: Number(totalRevenue.toFixed(2)) };
+    const itemBreakdown = Array.from(itemMap.values())
+      .map((it) => ({ ...it, revenue: Number(it.revenue.toFixed(2)) }))
+      .sort((a, b) => b.quantity - a.quantity || b.revenue - a.revenue);
+
+    return {
+      totalOrders,
+      totalOrderTickets: departmentOrders.length,
+      totalRevenue: Number(totalRevenue.toFixed(2)),
+      itemBreakdown,
+      orders: departmentOrders,
+    };
   }
 
   async getDailyWaitstaffStats(userId: string) {

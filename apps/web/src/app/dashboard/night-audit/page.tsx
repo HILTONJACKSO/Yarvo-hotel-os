@@ -121,7 +121,21 @@ export default function NightAuditPage() {
     setShowConfirmModal(true);
   };
 
-  const latestAudit = history.length > 0 ? history[0] : null;
+  const summaryTotals = history.reduce(
+    (acc, a) => {
+      acc.room += Number(a.totalRoomRevenue || 0);
+      acc.fb += Number(a.totalFbRevenue || 0);
+      acc.boutique += Number(a.totalBoutiqueRevenue || 0);
+      acc.entry += Number(a.totalEntryTicketRevenue || 0);
+      acc.pool += Number(a.totalPoolTicketRevenue || 0);
+      acc.tickets += Number(a.totalTicketRevenue || 0);
+      acc.events += Number(a.totalEventsRevenue || 0);
+      acc.activities += Number(a.totalActivitiesRevenue || 0);
+      acc.total += Number(a.totalPayments || 0);
+      return acc;
+    },
+    { room: 0, fb: 0, boutique: 0, entry: 0, pool: 0, tickets: 0, events: 0, activities: 0, total: 0 },
+  );
 
   return (
     <div className="p-6 page-container">
@@ -137,39 +151,37 @@ export default function NightAuditPage() {
 
       <ReportExportToolbar onDateChange={handleDateChange} onExport={handleExport} />
 
-      {/* Latest Audit / Today's Department Breakdown Summary Cards */}
-      {latestAudit && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 my-4">
-          <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
-            <div className="text-[11px] uppercase font-semibold text-slate-400">Rooms (Paid)</div>
-            <div className="text-lg font-bold text-emerald-400 mt-1">{format(Number(latestAudit.totalRoomRevenue || 0))}</div>
-          </div>
-          <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
-            <div className="text-[11px] uppercase font-semibold text-slate-400">Food & Beverage</div>
-            <div className="text-lg font-bold text-emerald-400 mt-1">{format(Number(latestAudit.totalFbRevenue || 0))}</div>
-          </div>
-          <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
-            <div className="text-[11px] uppercase font-semibold text-slate-400">Boutique</div>
-            <div className="text-lg font-bold text-amber-400 mt-1">{format(Number(latestAudit.totalBoutiqueRevenue || 0))}</div>
-          </div>
-          <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
-            <div className="text-[11px] uppercase font-semibold text-slate-400">Entry Tickets</div>
-            <div className="text-lg font-bold text-cyan-400 mt-1">{format(Number(latestAudit.totalEntryTicketRevenue || 0))}</div>
-          </div>
-          <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
-            <div className="text-[11px] uppercase font-semibold text-slate-400">Pool Tickets</div>
-            <div className="text-lg font-bold text-cyan-400 mt-1">{format(Number(latestAudit.totalPoolTicketRevenue || 0))}</div>
-          </div>
-          <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
-            <div className="text-[11px] uppercase font-semibold text-slate-400">Events</div>
-            <div className="text-lg font-bold text-purple-400 mt-1">{format(Number(latestAudit.totalEventsRevenue || 0))}</div>
-          </div>
-          <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
-            <div className="text-[11px] uppercase font-semibold text-slate-400">Activities / Tours / Pkg</div>
-            <div className="text-lg font-bold text-amber-400 mt-1">{format(Number(latestAudit.totalActivitiesRevenue || 0))}</div>
-          </div>
+      {/* Period / Audit Department Breakdown Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 my-4">
+        <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+          <div className="text-[11px] uppercase font-semibold text-slate-400">Rooms (Paid)</div>
+          <div className="text-lg font-bold text-emerald-400 mt-1">{format(summaryTotals.room)}</div>
         </div>
-      )}
+        <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+          <div className="text-[11px] uppercase font-semibold text-slate-400">Food & Beverage</div>
+          <div className="text-lg font-bold text-emerald-400 mt-1">{format(summaryTotals.fb)}</div>
+        </div>
+        <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+          <div className="text-[11px] uppercase font-semibold text-slate-400">Boutique</div>
+          <div className="text-lg font-bold text-amber-400 mt-1">{format(summaryTotals.boutique)}</div>
+        </div>
+        <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+          <div className="text-[11px] uppercase font-semibold text-slate-400">Entry Tickets</div>
+          <div className="text-lg font-bold text-cyan-400 mt-1">{format(summaryTotals.entry)}</div>
+        </div>
+        <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+          <div className="text-[11px] uppercase font-semibold text-slate-400">Pool Tickets</div>
+          <div className="text-lg font-bold text-cyan-400 mt-1">{format(summaryTotals.pool)}</div>
+        </div>
+        <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+          <div className="text-[11px] uppercase font-semibold text-slate-400">Events</div>
+          <div className="text-lg font-bold text-purple-400 mt-1">{format(summaryTotals.events)}</div>
+        </div>
+        <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-3.5">
+          <div className="text-[11px] uppercase font-semibold text-slate-400">Activities / Tours / Pkg</div>
+          <div className="text-lg font-bold text-amber-400 mt-1">{format(summaryTotals.activities)}</div>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-1 space-y-6">
@@ -308,6 +320,24 @@ export default function NightAuditPage() {
                         </td>
                       </tr>
                     ))
+                  )}
+                  {!isLoading && history.length > 0 && (
+                    <tr className="bg-slate-800/90 font-bold border-t-2 border-slate-600">
+                      <td className="p-3.5 text-white" colSpan={2}>PERIOD TOTAL ({history.length} {history.length === 1 ? 'Day' : 'Days'})</td>
+                      <td className="p-3.5 text-right text-emerald-400 whitespace-nowrap">{format(summaryTotals.room)}</td>
+                      <td className="p-3.5 text-right text-emerald-400 whitespace-nowrap">{format(summaryTotals.fb)}</td>
+                      <td className="p-3.5 text-right text-amber-400 whitespace-nowrap">{format(summaryTotals.boutique)}</td>
+                      <td className="p-3.5 text-right text-cyan-400 whitespace-nowrap">
+                        <div>{format(summaryTotals.tickets)}</div>
+                        <div className="text-[10px] text-slate-300 font-normal">
+                          Entry: {format(summaryTotals.entry)} | Pool: {format(summaryTotals.pool)}
+                        </div>
+                      </td>
+                      <td className="p-3.5 text-right text-purple-400 whitespace-nowrap">{format(summaryTotals.events)}</td>
+                      <td className="p-3.5 text-right text-amber-400 whitespace-nowrap">{format(summaryTotals.activities)}</td>
+                      <td className="p-3.5 text-right text-white whitespace-nowrap">{format(summaryTotals.total)}</td>
+                      <td className="p-3.5 text-slate-400">-</td>
+                    </tr>
                   )}
                 </tbody>
               </table>
