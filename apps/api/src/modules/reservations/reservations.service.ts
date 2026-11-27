@@ -109,7 +109,11 @@ export class ReservationsService {
           guest: true,
           roomType: true,
           room: true,
-          folio: true,
+          folio: {
+            include: {
+              lineItems: true,
+            },
+          },
           notificationLogs: { orderBy: { createdAt: "desc" } },
         },
       }),

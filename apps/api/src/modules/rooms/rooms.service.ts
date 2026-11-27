@@ -114,7 +114,12 @@ export class RoomsService {
           },
           include: {
             guest: true,
-            folio: true
+            roomType: true,
+            folio: {
+              include: {
+                lineItems: true,
+              },
+            },
           }
         }
       }
