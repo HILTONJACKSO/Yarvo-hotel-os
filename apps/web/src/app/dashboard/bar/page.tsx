@@ -7,7 +7,8 @@ import { syncPosOrders, fetchWithAuth } from '@/lib/sync';
 import { useToast } from '@/components/ui/toast-provider';
 import { useCurrency } from '@/lib/currency';
 import { useAuth } from '@/lib/auth-provider';
-import { Calendar, UtensilsCrossed, CheckCircle2, Clock } from 'lucide-react';
+import { Calendar, UtensilsCrossed, CheckCircle2, Clock, Download, Printer } from 'lucide-react';
+import { downloadCSV, exportElementToPdf, triggerFullPagePrint } from '@/utils/export';
 
 type OrderItem = {
   id: string;
@@ -288,6 +289,29 @@ export default function BarPage() {
     }
   };
 
+  const handleExport = async (exportType: 'pdf' | 'csv' | 'print') => {
+    if (!canViewDateRange) return;
+    const fileLabel = `Bar-Report-${startDate}-to-${endDate}`;
+    if (exportType === 'print') {
+      triggerFullPagePrint();
+    } else if (exportType === 'pdf') {
+      const el = document.querySelector('.bar-layout') as HTMLElement;
+      if (el) {
+        await exportElementToPdf(el, fileLabel);
+      }
+    } else if (exportType === 'csv') {
+      const rows = (stats?.itemBreakdown || []).map((r) => ({
+        Item: r.name,
+        Category: r.categoryName,
+        QuantityOrdered: r.quantity,
+        UnitPrice: Number(r.unitPrice || 0).toFixed(2),
+        TotalRevenue: Number(r.revenue || 0).toFixed(2),
+        Period: `${startDate} to ${endDate}`,
+      }));
+      downloadCSV(rows, fileLabel);
+    }
+  };
+
   // Active KDS tickets waiting for preparation / delivery
   const activeDeptOrders = orders
     .filter((o: any) => !['PAID', 'BILLED_TO_ROOM', 'CANCELLED', 'SERVED'].includes(o.status))
@@ -418,6 +442,69 @@ export default function BarPage() {
               </button>
             ))}
           </div>
+
+          <div className="no-print" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={() => handleExport('pdf')}
+              style={{
+                background: 'hsl(222, 35%, 18%)',
+                color: '#38bdf8',
+                border: '1px solid rgba(56, 189, 248, 0.35)',
+                borderRadius: '6px',
+                padding: '6px 12px',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+              title="Download Full PDF Report"
+            >
+              <Download size={14} /> PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport('csv')}
+              style={{
+                background: 'hsl(222, 35%, 18%)',
+                color: '#facc15',
+                border: '1px solid rgba(250, 204, 21, 0.35)',
+                borderRadius: '6px',
+                padding: '6px 12px',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+              title="Download CSV Report"
+            >
+              <Download size={14} /> CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport('print')}
+              style={{
+                background: 'hsl(222, 35%, 18%)',
+                color: '#e2e8f0',
+                border: '1px solid hsl(217, 20%, 30%)',
+                borderRadius: '6px',
+                padding: '6px 12px',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+              title="Print Full Report"
+            >
+              <Printer size={14} /> Print
+            </button>
+          </div>
         </div>
       )}
 
@@ -438,7 +525,7 @@ export default function BarPage() {
       </div>
 
       {/* Live Preparation Queue */}
-      <h2>Bar Management Screen ? Active Queue ({activeDeptOrders.length})</h2>
+      <h2>Bar Management Screen — Active Queue ({activeDeptOrders.length})</h2>
 
       <div className="ticket-grid">
         {activeDeptOrders.length === 0 && <p className="no-tickets">No active drink orders waiting in preparation.</p>}

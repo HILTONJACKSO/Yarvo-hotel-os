@@ -176,7 +176,7 @@ export default function EventsPage() {
       )}
 
         <style>{`
-        .page-container { display: flex; flex-direction: column; gap: 32px; padding: 8px; }
+        .page-container { display: flex; flex-direction: column; gap: 32px; padding: 8px; color: #f8fafc; }
         .page-header { display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid hsl(217, 20%, 14%); padding-bottom: 16px; }
         .page-title { margin: 0; color: hsl(210, 40%, 96%); font-weight: 600; font-size: 1.5rem; }
         .page-description { margin: 0; color: hsl(215, 20%, 65%); font-size: 0.9375rem; }
@@ -186,7 +186,7 @@ export default function EventsPage() {
         .tab:hover { color: hsl(210, 40%, 96%); }
         .tab.active { background: hsl(217, 20%, 20%); color: hsl(210, 40%, 96%); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
         
-        .panel { background: hsl(222, 35%, 10%); border: 1px solid hsl(217, 20%, 18%); border-radius: 12px; padding: 24px; }
+        .panel { background: hsl(222, 35%, 10%); border: 1px solid hsl(217, 20%, 18%); border-radius: 12px; padding: 24px; color: #f8fafc; }
         .panel h3 { margin: 0; color: hsl(210, 40%, 96%); font-size: 1.25rem; }
         
         .header-actions { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
@@ -275,25 +275,25 @@ function CalendarTab({ bookings, spaces, refresh, canManageEvents }: { bookings:
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           {sortedDates.map(date => (
-            <div key={date} style={{ border: '1px solid hsl(215, 20%, 25%)', borderRadius: '8px', overflow: 'hidden' }}>
-              <div style={{ backgroundColor: 'hsl(215, 25%, 20%)', padding: '12px 16px', fontWeight: 600, borderBottom: '1px solid hsl(215, 20%, 25%)' }}>
+            <div key={date} style={{ border: '1px solid hsl(215, 20%, 28%)', borderRadius: '8px', overflow: 'hidden' }}>
+              <div style={{ backgroundColor: 'hsl(217, 30%, 22%)', color: '#ffffff', padding: '12px 16px', fontWeight: 700, borderBottom: '1px solid hsl(215, 20%, 28%)' }}>
                 {new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
               </div>
               <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 {groupedBookings[date].map(b => (
-                  <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'hsl(215, 20%, 12%)', padding: '12px', borderRadius: '6px' }}>
+                  <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'hsl(220, 28%, 15%)', border: '1px solid hsl(217, 20%, 24%)', padding: '14px 16px', borderRadius: '8px', color: '#ffffff' }}>
                     <div>
-                      <div style={{ fontWeight: 600, color: 'hsl(215, 100%, 70%)' }}>
+                      <div style={{ fontWeight: 700, color: '#60a5fa', fontSize: '0.9rem' }}>
                         {new Date(b.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {new Date(b.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </div>
-                      <div style={{ fontSize: '1.1rem', marginTop: '4px' }}>{b.eventType} ({b.guestName})</div>
+                      <div style={{ fontSize: '1.1rem', marginTop: '4px', color: '#ffffff', fontWeight: 700 }}>{b.eventType} <span style={{ color: '#cbd5e1', fontWeight: 500 }}>({b.guestName})</span></div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'hsl(215, 20%, 65%)' }}>
-                        <MapPin size={14} /> {b.space?.name || 'Unknown'}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e2e8f0', fontWeight: 600, justifyContent: 'flex-end' }}>
+                        <MapPin size={14} style={{ color: '#facc15' }} /> {b.space?.name || 'Event Space'}
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'hsl(215, 20%, 65%)', justifyContent: 'flex-end', marginTop: '4px' }}>
-                        <Users size={14} /> {b.attendeesCount} pax
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#cbd5e1', justifyContent: 'flex-end', marginTop: '4px' }}>
+                        <Users size={14} style={{ color: '#38bdf8' }} /> {b.attendeesCount} pax
                       </div>
                     </div>
                   </div>

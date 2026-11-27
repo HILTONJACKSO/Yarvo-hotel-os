@@ -23,8 +23,12 @@ export class EventsService {
   }
 
   async createSpace(data: CreateEventSpaceDto) {
+    const prop = await this.prisma.property.findFirst({ select: { id: true } });
     return this.prisma.eventSpace.create({
-      data,
+      data: {
+        ...data,
+        ...(prop?.id ? { propertyId: prop.id } : {}),
+      } as any,
     });
   }
 

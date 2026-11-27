@@ -92,12 +92,13 @@ export class RoomsService {
   async getRoomCalendar(startDateStr: string, endDateStr: string, propertyId?: string) {
     const startDate = new Date(startDateStr);
     const endDate = new Date(endDateStr);
+    const propCond = propertyId ? { OR: [{ propertyId }, { propertyId: null }] } : {};
     
     // Fetch all active rooms, including roomType and relevant reservations
     return this.prisma.room.findMany({
       where: {
         isActive: true,
-        ...(propertyId ? { propertyId } : {}),
+        ...propCond,
       },
       orderBy: [
         { roomType: { name: 'asc' } },
@@ -110,7 +111,6 @@ export class RoomsService {
             status: { notIn: ['CANCELLED', 'NO_SHOW'] },
             checkInDate: { lte: endDate },
             checkOutDate: { gte: startDate },
-            ...(propertyId ? { propertyId } : {}),
           },
           include: {
             guest: true,

@@ -19,7 +19,7 @@ import {
 } from 'recharts';
 import { AlertCircle, TrendingUp, Utensils, Bed, Wallet, ShoppingBag, Compass } from 'lucide-react';
 import ReportExportToolbar from '@/components/ReportExportToolbar';
-import { downloadCSV } from '@/utils/export';
+import { downloadCSV, exportElementToPdf, triggerFullPagePrint } from '@/utils/export';
 import { useCurrency } from '@/lib/currency';
 import { useAuth } from '@/lib/auth-provider';
 
@@ -214,42 +214,18 @@ export default function ReportsPage() {
 
   const handleExport = async (format: 'pdf' | 'csv' | 'print') => {
     if (format === 'print') {
-      window.print();
+      triggerFullPagePrint();
     } else if (format === 'pdf') {
       const element = document.querySelector('.page-container') as HTMLElement;
       if (!element) {
         alert('Could not generate PDF: page container not found.');
         return;
       }
-      
       try {
-        const filter = (node: any) => {
-          return !node.classList?.contains('no-print');
-        };
-          
-        const scale = 2;
-        const imgData = await domtoimage.toPng(element, {
-          filter: filter,
-          bgcolor: '#0a0d14',
-          width: element.clientWidth * scale,
-          height: element.clientHeight * scale,
-          style: {
-            transform: 'scale('+scale+')',
-            transformOrigin: 'top left'
-          }
-        });
-          
-        const pdfWidth = 210;
-        const pdfHeight = (element.clientHeight * pdfWidth) / element.clientWidth;
-          
-        const pdf = new jsPDF({
-          orientation: pdfWidth > pdfHeight ? 'l' : 'p',
-          unit: 'mm',
-          format: [pdfWidth, pdfHeight]
-        });
-          
-        pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-        pdf.save(`${(user?.propertyName || 'Hotel').replace(/\s+/g, '-')}-Report-${activeTab}-${new Date().toISOString().split('T')[0]}.pdf`);
+        await exportElementToPdf(
+          element,
+          `${(user?.propertyName || 'Hotel').replace(/\s+/g, '-')}-Report-${activeTab}-${new Date().toISOString().split('T')[0]}`,
+        );
       } catch (err: any) {
         console.error('PDF generation error:', err);
         alert(`Failed to generate PDF: ${err.message || 'Unknown error'}`);
@@ -877,8 +853,10 @@ export default function ReportsPage() {
                   <div key={b.id} className="top-item">
                     <div className="item-rank" style={{ fontSize: '0.7rem', padding: '2px 4px' }}>{b.status?.slice(0,3)}</div>
                     <div className="item-info">
-                      <div className="item-name">{b.eventType || 'Event'}</div>
-                      <div className="item-sales">{new Date(b.date).toLocaleDateString()}</div>
+                      <div className="item-name">{b.eventType || 'Event'}{b.guestName ? ` ? ${b.guestName}` : ''}</div>
+                      <div className="item-sales">
+                        {b.spaceName ? `${b.spaceName} • ` : ''}{b.attendeesCount ? `${b.attendeesCount} pax • ` : ''}{new Date(b.date).toLocaleDateString()}
+                      </div>
                     </div>
                     <div className="item-rev">{format(Number(b.revenue))}</div>
                   </div>

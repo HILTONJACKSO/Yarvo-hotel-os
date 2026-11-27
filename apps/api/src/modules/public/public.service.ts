@@ -208,6 +208,9 @@ export class PublicService {
         specialRequests: specialReqWithRooms,
         status: 'CONFIRMED',
         totalAmount: totalAmount,
+        ...(roomType.propertyId || availableRoom.propertyId
+          ? { propertyId: roomType.propertyId || availableRoom.propertyId }
+          : {}),
         activities: {
           create: activityItems
         }

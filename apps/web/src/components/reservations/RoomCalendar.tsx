@@ -98,8 +98,23 @@ export function RoomCalendar() {
         
         if (reservationsRes.ok) {
           const allReservations = Array.isArray(resJson?.data?.data) ? resJson.data.data : (Array.isArray(resJson?.data) ? resJson.data : []);
-          const unassigned = allReservations.filter((r: any) => !r.room && r.status !== 'CANCELLED');
-          
+          const roomMap = new Map<string, any>(fetchedRooms.map((rm: any) => [rm.id, rm]));
+          const unassigned: any[] = [];
+
+          for (const r of allReservations) {
+            if (!r || r.status === 'CANCELLED' || r.status === 'NO_SHOW') continue;
+            const targetRoomId = r.room?.id || r.roomId;
+            if (targetRoomId && roomMap.has(targetRoomId)) {
+              const rm = roomMap.get(targetRoomId);
+              if (!Array.isArray(rm.reservations)) rm.reservations = [];
+              if (!rm.reservations.some((existing: any) => existing.id === r.id)) {
+                rm.reservations.push(r);
+              }
+            } else {
+              unassigned.push(r);
+            }
+          }
+
           if (unassigned.length > 0) {
             fetchedRooms.unshift({
               id: 'unassigned',

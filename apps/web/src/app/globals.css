@@ -224,13 +224,23 @@ select {
     color: black !important;
   }
   
-  /* Ensure full width and no scrollbars */
-  html, body, main, .page-container, .dashboard-content {
+  /* Ensure full width and no scrollbars across all dashboard pages */
+  html, body, main, .dashboard-root, .dashboard-main, .dashboard-content, .page-container, .kitchen-layout, .bar-layout, .fb-dashboard {
+    display: block !important;
     width: 100% !important;
+    max-width: 100% !important;
     height: auto !important;
+    max-height: none !important;
     overflow: visible !important;
     margin: 0 !important;
     padding: 0 !important;
+    background: white !important;
+    color: black !important;
+  }
+  .overflow-x-auto, .overflow-y-auto, .top-items-list, .table-container, .table-responsive, .data-table-wrapper, .inv-table-container, .heatmap-card, .heatmap-container {
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
   }
 
   /* Make charts scale properly */

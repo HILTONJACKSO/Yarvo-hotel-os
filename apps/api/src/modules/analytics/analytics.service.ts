@@ -113,6 +113,13 @@ export class AnalyticsService {
         status: { in: ['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'] },
         ...propCondition,
       },
+      include: {
+        guest: true,
+        room: true,
+        roomType: true,
+        folio: { include: { lineItems: true } },
+      },
+      orderBy: { createdAt: 'desc' },
     });
 
     const paymentEntries = folioPayments.map((p) => {
@@ -158,6 +165,27 @@ export class AnalyticsService {
         .reduce((sum, s) => sum + s.revenue, 0);
     }
 
+    const bookingEntries = reservations.map((r) => {
+      const paidOnFolio = (r.folio?.lineItems || [])
+        .filter((li) => li.type === 'PAYMENT')
+        .reduce((sum, li) => sum + Math.abs(Number(li.amount || 0)), 0);
+      const roomAmt = this.computeReservationRoomAmount(r);
+      const displayRev = paidOnFolio > 0 ? paidOnFolio : roomAmt;
+      return {
+        id: r.id,
+        confirmationCode: r.confirmationCode,
+        guestName: r.guest ? `${r.guest.firstName} ${r.guest.lastName}`.trim() : 'Hotel Guest',
+        roomNumber: r.room?.number || r.roomType?.name || 'Room',
+        roomTypeName: r.roomType?.name || 'Room',
+        status: r.status,
+        date: r.checkInDate || r.createdAt,
+        checkInDate: r.checkInDate,
+        checkOutDate: r.checkOutDate,
+        revenue: Math.round(displayRev * 100) / 100,
+        paidAmount: Math.round(paidOnFolio * 100) / 100,
+      };
+    });
+
     return {
       todayRevenue: Number(todayRevenue.toFixed(2)),
       weekRevenue: Number(weekRevenue.toFixed(2)),
@@ -168,7 +196,7 @@ export class AnalyticsService {
       checkedInCount: reservations.filter((r) => r.status === 'CHECKED_IN').length,
       confirmedCount: reservations.filter((r) => r.status === 'CONFIRMED').length,
       checkedOutCount: reservations.filter((r) => r.status === 'CHECKED_OUT').length,
-      bookings: paymentEntries.slice(0, 30),
+      bookings: bookingEntries.slice(0, 50),
     };
   }
 
@@ -1037,15 +1065,16 @@ export class AnalyticsService {
       dates.push(d.toISOString().split('T')[0]);
     }
 
+    const propCond = propertyId ? { OR: [{ propertyId }, { propertyId: null }] } : {};
     const roomTypes = await this.prisma.roomType.findMany({
       where: { 
         isActive: true,
-        ...(propertyId ? { propertyId } : {})
+        ...propCond,
       },
       select: { 
         id: true, 
         name: true, 
-        _count: { select: { rooms: { where: { isActive: true, ...(propertyId ? { propertyId } : {}) } } } } 
+        _count: { select: { rooms: { where: { isActive: true, ...propCond } } } } 
       }
     });
 
@@ -1054,7 +1083,7 @@ export class AnalyticsService {
         status: { in: ['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'] },
         checkInDate: { lt: endPeriod },
         checkOutDate: { gt: startPeriod },
-        ...(propertyId ? { propertyId } : {})
+        ...propCond,
       },
       select: { roomTypeId: true, checkInDate: true, checkOutDate: true }
     });
@@ -1102,7 +1131,7 @@ export class AnalyticsService {
     const propCondition = propertyId ? { OR: [{ propertyId }, { propertyId: null }] } : {};
 
     const reservations = await this.prisma.reservation.findMany({
-      where: propertyId ? { propertyId } : {},
+      where: propCondition,
       take: 5,
       orderBy: { createdAt: 'desc' },
       include: { guest: true, room: true, roomType: true },
@@ -1226,59 +1255,94 @@ export class AnalyticsService {
 
   async getEventsMetrics(start?: string, end?: string, propertyId?: string) {
     const now = new Date();
-    const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+    const endOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
     const startOfWeek = new Date(startOfToday);
     const day = startOfToday.getUTCDay() || 7;
     startOfWeek.setUTCDate(startOfToday.getUTCDate() - (day - 1));
-    const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
 
-    const bookings = await this.prisma.eventBooking.findMany({
-      where: propertyId ? { space: { propertyId } } : {},
-      include: { space: true }
+    const allEventBookings = await this.prisma.eventBooking.findMany({
+      where: {
+        status: { not: 'CANCELLED' },
+        ...(propertyId
+          ? { OR: [{ space: { propertyId } }, { space: { propertyId: null } }] }
+          : {}),
+      },
+      include: { space: true },
+      orderBy: { createdAt: 'desc' },
     });
 
-    const totalRevenue = bookings.reduce((acc, b) => acc + Number(b.totalAmount), 0);
-    const confirmedCount = bookings.filter(b => b.status === 'CONFIRMED').length;
+    // Exclude Tour:, Activity:, Package: rows (tracked in Activities tab) and $0 web inquiries
+    const bookings = allEventBookings.filter((b) => {
+      const et = (b.eventType || '').toLowerCase();
+      if (et.startsWith('activity:') || et.startsWith('tour:') || et.startsWith('package:')) return false;
+      if (b.status === 'PENDING' && Number(b.totalAmount || 0) <= 0 && Number(b.amountPaid || 0) <= 0) return false;
+      return true;
+    });
+
+    const getEventRevenue = (b: any): number => {
+      const paid = Number(b.amountPaid || 0);
+      if (paid > 0) return paid;
+      if (b.status === 'CONFIRMED' || b.status === 'COMPLETED') {
+        return Number(b.totalAmount || 0);
+      }
+      return 0;
+    };
+
+    const matchesPeriod = (b: any, pStart: Date, pEnd?: Date): boolean => {
+      const created = new Date(b.createdAt);
+      const scheduled = new Date(b.startTime);
+      const inCreated = created >= pStart && (!pEnd || created <= pEnd);
+      const inScheduled = scheduled >= pStart && (!pEnd || scheduled <= pEnd);
+      return inCreated || inScheduled;
+    };
+
+    const totalRevenue = bookings.reduce((acc, b) => acc + getEventRevenue(b), 0);
+    const confirmedCount = bookings.filter((b) => b.status === 'CONFIRMED' || b.status === 'COMPLETED').length;
 
     const todayRevenue = bookings
-      .filter(b => new Date(b.startTime) >= startOfToday)
-      .reduce((acc, b) => acc + Number(b.totalAmount), 0);
+      .filter((b) => matchesPeriod(b, startOfToday, endOfToday))
+      .reduce((acc, b) => acc + getEventRevenue(b), 0);
 
     const weekRevenue = bookings
-      .filter(b => new Date(b.startTime) >= startOfWeek)
-      .reduce((acc, b) => acc + Number(b.totalAmount), 0);
+      .filter((b) => matchesPeriod(b, startOfWeek))
+      .reduce((acc, b) => acc + getEventRevenue(b), 0);
 
     const monthRevenue = bookings
-      .filter((b: any) => new Date(b.startTime) >= startOfMonth)
-      .reduce((acc: number, b: any) => acc + Number(b.totalAmount), 0);
+      .filter((b) => matchesPeriod(b, startOfMonth))
+      .reduce((acc, b) => acc + getEventRevenue(b), 0);
 
-    let customRangeRevenue = null;
+    let customRangeRevenue: number | null = null;
     if (start && end) {
-      const startDate = new Date(start);
-      const endDate = new Date(new Date(end).setUTCHours(23, 59, 59, 999));
+      const startDate = new Date(`${start.split('T')[0]}T00:00:00.000Z`);
+      const endDate = new Date(`${end.split('T')[0]}T23:59:59.999Z`);
       customRangeRevenue = bookings
-        .filter((b: any) => {
-          const d = new Date(b.startTime);
-          return d >= startDate && d <= endDate;
-        })
-        .reduce((acc: number, b: any) => acc + Number(b.totalAmount), 0);
+        .filter((b) => matchesPeriod(b, startDate, endDate))
+        .reduce((acc, b) => acc + getEventRevenue(b), 0);
     }
-    
+
     return {
       totalBookings: bookings.length,
       confirmedCount,
-      totalRevenue,
-      todayRevenue,
-      weekRevenue,
-      monthRevenue,
-      customRangeRevenue,
+      totalRevenue: Number(totalRevenue.toFixed(2)),
+      todayRevenue: Number(todayRevenue.toFixed(2)),
+      weekRevenue: Number(weekRevenue.toFixed(2)),
+      monthRevenue: Number(monthRevenue.toFixed(2)),
+      customRangeRevenue: customRangeRevenue !== null ? Number(customRangeRevenue.toFixed(2)) : null,
       bookings: bookings.map((b: any) => ({
         id: b.id,
         eventType: b.eventType,
+        guestName: b.guestName,
+        spaceName: b.space?.name || 'Event Space',
+        attendeesCount: b.attendeesCount,
         status: b.status,
         date: b.startTime,
-        revenue: b.totalAmount
-      }))
+        createdAt: b.createdAt,
+        totalAmount: Number(b.totalAmount || 0),
+        amountPaid: Number(b.amountPaid || 0),
+        revenue: Number(getEventRevenue(b).toFixed(2)),
+      })),
     };
   }
 

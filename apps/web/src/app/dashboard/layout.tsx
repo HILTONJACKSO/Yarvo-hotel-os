@@ -910,6 +910,58 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           from { opacity: 0; }
           to { opacity: 1; }
         }
+
+        @media print {
+          .sidebar,
+          .dashboard-topbar,
+          .mobile-backdrop,
+          .no-print,
+          .print-hide {
+            display: none !important;
+          }
+          .dashboard-root,
+          .dashboard-main,
+          .dashboard-content {
+            display: block !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            height: auto !important;
+            max-height: none !important;
+            overflow: visible !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            background: white !important;
+            color: black !important;
+          }
+          .dashboard-content * {
+            max-height: none !important;
+          }
+          .dashboard-content .overflow-x-auto,
+          .dashboard-content .overflow-y-auto,
+          .dashboard-content .table-container,
+          .dashboard-content .table-responsive,
+          .dashboard-content .data-table-wrapper,
+          .dashboard-content .top-items-list,
+          .dashboard-content .inv-table-container {
+            overflow: visible !important;
+            max-height: none !important;
+            height: auto !important;
+          }
+          .dashboard-content table {
+            width: 100% !important;
+            max-width: 100% !important;
+            border-collapse: collapse !important;
+            font-size: 10px !important;
+          }
+          .dashboard-content th,
+          .dashboard-content td {
+            white-space: normal !important;
+            word-break: break-word !important;
+            padding: 5px 6px !important;
+            color: black !important;
+            border-bottom: 1px solid #cbd5e1 !important;
+          }
+        }
       `}</style>
     </div>
   );

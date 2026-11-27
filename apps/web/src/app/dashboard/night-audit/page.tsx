@@ -5,7 +5,7 @@ import jsPDF from 'jspdf';
 import domtoimage from 'dom-to-image-more';
 import { Moon, History, FileText, CheckCircle2, AlertTriangle, ShieldCheck } from 'lucide-react';
 import ReportExportToolbar from '@/components/ReportExportToolbar';
-import { downloadCSV } from '@/utils/export';
+import { downloadCSV, exportElementToPdf, triggerFullPagePrint } from '@/utils/export';
 import { useCurrency } from '@/lib/currency';
 
 export default function NightAuditPage() {
@@ -43,34 +43,11 @@ export default function NightAuditPage() {
 
   const handleExport = async (exportFormat: 'pdf' | 'csv' | 'print') => {
     if (exportFormat === 'print') {
-      window.print();
+      triggerFullPagePrint();
     } else if (exportFormat === 'pdf') {
       const element = document.querySelector('.page-container') as HTMLElement;
       if (!element) return;
-      
-      const filter = (node: any) => { return !node.classList?.contains('no-print'); };
-      const scale = 2;
-      const imgData = await domtoimage.toPng(element, {
-        filter: filter,
-        bgcolor: '#0a0d14',
-        width: element.clientWidth * scale,
-        height: element.clientHeight * scale,
-        style: {
-          transform: 'scale('+scale+')',
-          transformOrigin: 'top left'
-        }
-      });
-      const pdf = new jsPDF({
-        orientation: 'l',
-        unit: 'mm',
-        format: 'a4'
-      });
-      
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (element.clientHeight * pdfWidth) / element.clientWidth;
-      
-      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-      pdf.save(`Night-Audit-Report-${new Date().toISOString().split('T')[0]}.pdf`);
+      await exportElementToPdf(element, `Night-Audit-Report-${new Date().toISOString().split('T')[0]}`);
     } else if (exportFormat === 'csv') {
       downloadCSV(history.map(a => ({
         date: a.auditDate,
@@ -184,7 +161,7 @@ export default function NightAuditPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-1 space-y-6">
+        <div className="lg:col-span-1 space-y-6 no-print">
           <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-6">
             <div className="flex items-center gap-3 mb-4 text-slate-200">
               <ShieldCheck className="text-amber-500" />
@@ -241,7 +218,7 @@ export default function NightAuditPage() {
           </div>
         </div>
 
-        <div className="lg:col-span-2">
+        <div className="lg:col-span-2 print:col-span-3">
           <div className="bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden h-full">
             <div className="p-6 border-b border-slate-700 flex items-center gap-3">
               <History className="text-slate-400" />
